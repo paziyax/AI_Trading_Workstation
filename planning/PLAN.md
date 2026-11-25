@@ -432,9 +432,39 @@ the backend writes `finally.db` to that path.
 
 All scripts should be idempotent — safe to run multiple times.
 
-### Optional Cloud Deployment
+### Cloud Deployment
 
-The container is designed to deploy to AWS App Runner, Render, or any container platform. A Terraform configuration for App Runner may be provided in a `deploy/` directory as a stretch goal, but is not part of the core build.
+The application is deliberately one always-on container, and that is a hard constraint on
+where it can run:
+
+- `GET /api/stream/prices` is a long-lived SSE connection
+- a background task repolls the market source every ~500ms and fills the price cache
+- SQLite needs a persistent local disk for `finally.db`
+
+Anything that cannot host a long-running process is therefore out of scope, regardless of
+how simple its deployment story looks.
+
+**Target: Amazon Lightsail VPS, $7/month** — 1 GB RAM, 2 vCPU, 40 GB SSD, 2 TB transfer.
+
+The same image and the same `finally-data` volume run unchanged. A reverse proxy (Caddy or
+nginx) terminates TLS on port 443 and forwards to port 8000. No application code changes.
+
+Alternatives, if the constraint changes:
+
+- **Lightsail Containers ($7/month)** — managed HTTPS endpoint instead of a self-run proxy.
+- **ECS Express Mode on Fargate (~$25–40/month)** — only when horizontal autoscaling is
+  genuinely required; the Application Load Balancer alone is about $16/month.
+
+Not viable for this architecture:
+
+- **AWS Lambda, including the Lambda Web Adapter** — the adapter runs an unmodified
+  container, but Lambda freezes the process between invocations (killing the price poller),
+  caps an invocation at 15 minutes (breaking SSE), and offers only ephemeral `/tmp`, not a
+  shared disk for SQLite.
+- **AWS App Runner** — closed to new customers on 30 April 2026.
+
+A Terraform configuration for the Lightsail target may be provided in a `deploy/` directory
+as a stretch goal, but is not part of the core build.
 
 ---
 

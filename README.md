@@ -92,6 +92,38 @@ Use `--module uvicorn`. Windows Smart App Control blocks the `uvicorn.exe` shim.
 > With a free **Basic** Massive key the first command shows frozen prices, because Basic is
 > end-of-day only. Use the simulator command, or move to a plan that includes snapshots.
 
+## Deploy to AWS
+
+The app is **one always-on container**, which decides where it can run. It needs a long-lived
+SSE connection, a background task repolling prices every ~500ms, and a real disk for
+`finally.db`. Serverless options cannot provide any of those.
+
+**Recommended: Amazon Lightsail VPS, $7/month** — 1 GB RAM, 2 vCPU, 40 GB SSD, 2 TB transfer.
+Same image, same volume, no code changes.
+
+1. Create a Lightsail instance (Ubuntu 24.04, $7 plan) and attach a static IP.
+2. Install Docker, clone the repo, then `cp .env.example .env` and add `OPENROUTER_API_KEY`
+   (and optionally `MASSIVE_API_KEY`).
+3. Build and run exactly as you would locally:
+   ```bash
+   docker build -t finally .
+   docker run -d --name finally -v finally-data:/app/data -p 8000:8000 --env-file .env finally
+   ```
+4. Put Caddy or nginx in front to serve HTTPS on 443 and proxy to port 8000.
+
+`finally-data` is a Docker volume on the instance's SSD, so the portfolio survives reboots and
+redeploys.
+
+| Option | Monthly | Use when |
+|---|---|---|
+| **Lightsail VPS** (recommended) | **$7** | Default choice; SSE, background task and SQLite all work |
+| Lightsail Containers | $7 | You want a managed HTTPS URL instead of running a proxy |
+| ECS Express Mode (Fargate) | $25–40 | You need horizontal autoscaling; includes a ~$16 load balancer |
+| Lambda / Lambda Web Adapter | — | **Not suitable** — no long-lived connections, no background process, no persistent disk |
+| App Runner | — | **Closed to new customers** on 30 April 2026 |
+
+Prices are us-east-1 on-demand as of November 2026.
+
 ## Environment Variables
 
 | Variable | Required | Description |
